@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+
+{% block title %}Logs{% endblock %}
+
+{% block content %}
+<div class="table-container">
+    <h2>Vehicle Occupancy Logs</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Slot</th>
+                <th>Vehicle ID</th>
+                <th>Entry Time</th>
+                <th>Exit Time</th>
+                <th>Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for vehicle in vehicles %}
+            <tr>
+                <td>
+                    <div class="slot-badge">{{ vehicle.slot.slot_number }}</div>
+                </td>
+                <td style="font-family: monospace; font-size: 0.875rem;">{{ vehicle.vehicle_id }}</td>
+                <td>
+                    <div style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem;">
+                        <svg class="icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        <span style="font-family: monospace;">{{ vehicle.entry_time|date:"H:i:s" }}</span>
+                    </div>
+                </td>
+                <td>
+                    {% if vehicle.is_occupying %}
+                        <span class="occupying-badge">Occupying</span>
+                    {% else %}
+                        <div style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.875rem;">
+                            <svg class="icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                            <span style="font-family: monospace;">{{ vehicle.exit_time|date:"H:i:s" }}</span>
+                        </div>
+                    {% endif %}
+                </td>
+                <td>
+                    <div class="status-indicator {% if vehicle.is_occupying %}active{% else %}inactive{% endif %}"></div>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="5" style="text-align: center; color: #9ca3af; padding: 2rem;">
+                    No vehicle logs available
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

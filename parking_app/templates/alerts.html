@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+
+{% block title %}Alerts{% endblock %}
+
+{% block content %}
+<div class="table-container">
+    <div class="alerts-header">
+        <h2 style="display: flex; align-items: center; gap: 0.5rem;">
+            <svg class="icon" style="color: #ef4444;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
+            </svg>
+            System Alerts
+        </h2>
+        <div class="critical-badge">{{ critical_count }} Critical</div>
+    </div>
+    
+    <div class="alert-list">
+        {% for alert in alerts %}
+        <div class="alert-item {{ alert.severity }}">
+            <div class="alert-icon {{ alert.severity }}">
+                <svg style="width: 1.25rem; height: 1.25rem;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                </svg>
+            </div>
+            <div class="alert-content">
+                <div class="alert-meta">
+                    <span class="severity-badge {{ alert.severity }}">{{ alert.severity }}</span>
+                    <span class="alert-type {{ alert.alert_type }}">
+                        {% if alert.alert_type == 'sensor' %}Sensor Alert{% else %}Occupancy Alert{% endif %}
+                    </span>
+                </div>
+                <p class="alert-message">{{ alert.message }}</p>
+                <div class="alert-time">
+                    <svg class="icon-sm" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    <span style="font-family: monospace;">{{ alert.created_at|date:"H:i:s" }}</span>
+                </div>
+            </div>
+            <button class="resolve-btn {% if alert.severity == 'critical' %}critical{% else %}normal{% endif %}" 
+                    data-alert-id="{{ alert.id }}">
+                {% if alert.severity == 'critical' %}Resolve{% else %}Dismiss{% endif %}
+            </button>
+        </div>
+        {% empty %}
+        <p style="text-align: center; color: #9ca3af; padding: 2rem;">
+            No active alerts
+        </p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

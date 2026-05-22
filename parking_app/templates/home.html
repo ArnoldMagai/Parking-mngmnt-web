@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+
+{% block title %}Home{% endblock %}
+ 
+{% block content %}
+<!-- Stats Grid -->
+<div class="stats-grid">
+    <!-- Available Slots -->
+    <div class="stat-card">
+        <h3>Available Slots</h3>
+        <div class="value green" id="available-count">{{ available_count }}</div>
+        <p>out of {{ total_slots }} total slots</p>
+    </div>
+
+    <!-- Gate Status -->
+    <div class="stat-card">
+        <h3>Gate Status</h3>
+        <div class="value {% if gate_status.status == 'open' %}green{% else %}red{% endif %}">
+            {{ gate_status.status|title }}
+        </div>
+        <p>{% if gate_status.status == 'open' %}Allowing entry/exit{% else %}Waiting for entry{% endif %}</p>
+    </div>
+
+    <!-- Occupied Slots -->
+    <div class="stat-card">
+        <h3>Occupied Slots</h3>
+        <div class="value red" id="occupied-count">{{ occupied_count }}</div>
+        <p>Currently in use</p>
+    </div>
+</div>
+
+<!-- Parking Layout -->
+<div class="parking-layout">
+    <h2>Parking Layout - Real-time Status</h2>
+    <div class="slots-grid">
+        {% for slot in parking_slots %}
+        <div id="slot-{{ slot.slot_number }}" class="slot {{ slot.status }}">
+            <div class="slot-number">Slot {{ slot.slot_number }}</div>
+            <div class="slot-status {{ slot.status }}" id="slot-status-{{ slot.slot_number }}">
+                {{ slot.status|title }}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+{% endblock %}

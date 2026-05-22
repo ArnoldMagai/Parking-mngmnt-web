@@ -1,0 +1,132 @@
+from django.db import models
+from django.utils import timezone
+
+
+class ParkingSlot(models.Model):
+    """Model for parking slots"""
+    slot_number = models.IntegerField(unique=True)
+    status = models.CharField(max_length=20, choices=[
+        ('available', 'Available'),
+        ('occupied', 'Occupied'),
+    ], default='available')
+    
+    sensor_active = models.BooleanField(default=True)
+    last_updated = models.DateTimeField(auto_now=True)
+    
+
+    def __str__(self):
+        return f"Slot {self.slot_number} - {self.status}"
+
+    class Meta:
+        ordering = ['slot_number']
+
+
+class Vehicle(models.Model):
+    """Model for vehicles"""
+    vehicle_id = models.CharField(max_length=20, unique=True)
+    entry_time = models.DateTimeField(default=timezone.now)
+    exit_time = models.DateTimeField(null=True, blank=True)
+    slot = models.ForeignKey(ParkingSlot, on_delete=models.SET_NULL, null=True, related_name='vehicles')
+    is_occupying = models.BooleanField(default=True)
+
+    def __str__(self):
+        return f"{self.vehicle_id} - Slot {self.slot.slot_number if self.slot else 'N/A'}"
+
+    class Meta:
+        ordering = ['-entry_time']
+
+
+class OccupancyPrediction(models.Model):
+    """Model for occupancy predictions"""
+    day_of_week = models.CharField(max_length=10, choices=[
+        ('Monday', 'Monday'),
+        ('Tuesday', 'Tuesday'),
+        ('Wednesday', 'Wednesday'),
+        ('Thursday', 'Thursday'),
+        ('Friday', 'Friday'),
+        ('Saturday', 'Saturday'),
+        ('Sunday', 'Sunday'),
+    ])
+    time_slot = models.CharField(max_length=20)
+    occupancy_level = models.CharField(max_length=20)
+    percentage = models.IntegerField()
+
+    def __str__(self):
+        return f"{self.day_of_week} {self.time_slot} - {self.occupancy_level}"
+
+    class Meta:
+        ordering = ['day_of_week', 'time_slot']
+
+
+class Alert(models.Model):
+    """Model for system alerts"""
+    alert_type = models.CharField(max_length=20, choices=[
+        ('sensor', 'Sensor Alert'),
+        ('occupancy', 'Occupancy Alert'),
+    ])
+    severity = models.CharField(max_length=20, choices=[
+        ('critical', 'Critical'),
+        ('warning', 'Warning'),
+        ('info', 'Info'),
+    ])
+    message = models.TextField()
+    created_at = models.DateTimeField(default=timezone.now)
+    is_resolved = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f"{self.severity.upper()} - {self.message[:50]}"
+
+    class Meta:
+        ordering = ['-created_at']
+
+
+class GateStatus(models.Model):
+    """Model for gate status"""
+    status = models.CharField(max_length=10, choices=[
+        ('open', 'Open'),
+        ('closed', 'Closed'),
+    ], default='closed')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Gate is {self.status}"
+
+    class Meta:
+        verbose_name_plural = "Gate Status"
+        
+        
+class OccupancyHistory(models.Model):
+    """Stores historical occupancy data for analytics and ML"""
+
+    timestamp = models.DateTimeField(default=timezone.now)
+
+    occupied_slots = models.IntegerField()
+    available_slots = models.IntegerField()
+
+    total_slots = models.IntegerField(default=6)
+
+    day_of_week = models.CharField(max_length=10)
+    hour = models.IntegerField()
+
+    def __str__(self):
+        return f"{self.timestamp} - {self.occupied_slots} occupied"
+
+    class Meta:
+        ordering = ['-timestamp']       
+        
+class SensorHeartbeat(models.Model):
+    sensor_id = models.CharField(max_length=50, unique=True)
+
+    last_seen = models.DateTimeField(auto_now=True)
+
+    status = models.CharField(
+        max_length=10,
+        choices=[
+            ('online', 'Online'),
+            ('offline', 'Offline')
+        ],
+        default='online'
+    )
+
+    def __str__(self):
+        return f"{self.sensor_id} - {self.status}"

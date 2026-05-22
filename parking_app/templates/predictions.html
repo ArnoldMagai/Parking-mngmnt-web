@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+
+{% block title %}Predictions{% endblock %}
+
+{% block content %}
+<!-- Filter Options -->
+<div class="filter-options">
+    <h2>Prediction Options</h2>
+    <div class="filter-buttons">
+        <a href="?filter=12hours" class="filter-btn {% if prediction_filter == '12hours' %}active{% endif %}">
+            Next 12 Hours
+        </a>
+        <a href="?filter=weekly&day={{ selected_day }}" class="filter-btn {% if prediction_filter == 'weekly' %}active{% endif %}">
+            Weekly Forecast
+        </a>
+    </div>
+    {% if prediction_filter == 'weekly' %}
+    <div class="day-select">
+        <label for="day-selector">Select Day of Week</label>
+        <select id="day-selector" onchange="window.location.href='?filter=weekly&day=' + this.value">
+            {% for day in days_of_week %}
+            <option value="{{ day }}" {% if day == selected_day %}selected{% endif %}>{{ day }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Predictions Display -->
+<div class="predictions-container">
+    <h2>
+        {% if prediction_filter == '12hours' %}
+            Next 12 Hours Forecast
+        {% else %}
+            {{ selected_day }} Forecast
+        {% endif %}
+    </h2>
+    <div class="prediction-list">
+        {% for pred in predictions %}
+        <div class="prediction-item">
+            <div class="prediction-header">
+                <div style="font-weight: 500; display: flex; align-items: center; gap: 0.5rem;">
+                    <svg class="icon-sm" style="color: #6b7280;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                    {{ pred.time_slot }}
+                </div>
+                <div class="prediction-badge {% if pred.percentage >= 90 %}very-high{% elif pred.percentage >= 75 %}high{% elif pred.percentage >= 50 %}medium{% else %}low{% endif %}">
+                    {{ pred.occupancy_level }} ({{ pred.percentage }}%)
+                </div>
+            </div>
+            <div class="progress-bar">
+                <div class="progress-fill {% if pred.percentage >= 90 %}very-high{% elif pred.percentage >= 75 %}high{% elif pred.percentage >= 50 %}medium{% else %}low{% endif %}" 
+                     style="width: {{ pred.percentage }}%">
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <p style="text-align: center; color: #9ca3af; padding: 2rem;">
+            No predictions available for this selection
+        </p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

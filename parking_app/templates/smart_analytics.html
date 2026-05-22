@@ -1,0 +1,190 @@
+{% extends 'base.html' %}
+
+{% block title %}Smart Analytics{% endblock %}
+
+{% block content %}
+
+<div class="analytics-header">
+    <h2>Smart Analytics Dashboard</h2>
+    <p>
+        AI-driven occupancy analytics, trends, and system intelligence
+    </p>
+</div>
+
+<div class="analytics-grid">
+
+    <!-- Occupancy Trend -->
+    <div class="analytics-card">
+        <h2>Occupancy Trend</h2>
+
+        <canvas id="occupancyChart"></canvas>
+    </div>
+
+    <!-- Analytics Statistics -->
+    <div class="analytics-card">
+        <h2>System Analytics</h2>
+
+        <div class="analytics-stats">
+
+            <div class="analytics-item">
+                <span>Peak Occupancy</span>
+                <strong>{{ peak_occupancy }}%</strong>
+            </div>
+
+            <div class="analytics-item">
+                <span>Average Occupancy</span>
+                <strong>{{ average_occupancy }}%</strong>
+            </div>
+
+            <div class="analytics-item">
+                <span>Sensors Online</span>
+                <strong>{{ sensors_online }}</strong>
+            </div>
+
+            <div class="analytics-item">
+                <span>Active Alerts</span>
+                <strong>{{ total_alerts }}</strong>
+            </div>
+
+        </div>
+    </div>
+
+</div>
+
+<!-- Heatmap Section -->
+<div class="analytics-card heatmap-card">
+
+    <h2>Parking Slot Heatmap</h2>
+
+    <div class="heatmap-grid">
+
+        {% for slot in heatmap_data %}
+
+        <div class="heatmap-slot level-{{ slot.level }}">
+
+            <div class="heatmap-slot-number">
+                Slot {{ slot.slot_number }}
+            </div>
+
+            <div class="heatmap-slot-count">
+                {{ slot.usage_count }} Uses
+            </div>
+
+        </div>
+
+        {% endfor %}
+
+    </div>
+</div>
+
+<!-- Prediction Accuracy Panel -->
+<!-- Prediction Accuracy -->
+<div class="analytics-card prediction-accuracy-card">
+    <h2>Prediction Accuracy</h2>
+
+    <div class="analytics-stats">
+
+        <div class="analytics-item">
+            <span>Model Accuracy</span>
+            <strong>{{ prediction_accuracy }}%</strong>
+        </div>
+
+        <div class="analytics-item">
+            <span>Mean Absolute Error</span>
+            <strong>{{ prediction_mae }}</strong>
+        </div>
+
+        <div class="analytics-item">
+            <span>Prediction Reliability</span>
+            <strong>{{ prediction_reliability }}</strong>
+        </div>
+
+        <div class="analytics-item">
+            <span>AI Confidence Level</span>
+            <strong>{{ prediction_confidence }}</strong>
+        </div>
+
+    </div>
+</div>
+
+{{ chart_data|json_script:"chart-data" }}
+{{ chart_labels|json_script:"chart-labels" }}
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+
+<script>
+const chartData = JSON.parse(
+    document.getElementById('chart-data').textContent
+);
+
+const chartLabels = JSON.parse(
+    document.getElementById('chart-labels').textContent
+);
+
+const ctx = document.getElementById('occupancyChart');
+
+new Chart(ctx, {
+
+    type: 'line',
+
+    data: {
+        labels: chartLabels,
+
+        datasets: [{
+            label: 'Occupied Slots',
+
+            data: chartData,
+
+            borderColor: '#ef4444',
+
+            backgroundColor: 'rgba(239,68,68,0.1)',
+
+            tension: 0.4,
+
+            fill: true
+        }]
+    },
+
+    options: {
+
+        responsive: true,
+
+        plugins: {
+            legend: {
+                labels: {
+                    color: 'white'
+                }
+            }
+        },
+
+        scales: {
+
+            y: {
+                ticks: {
+                    color: 'white'
+                },
+
+                grid: {
+                    color: '#374151'
+                }
+            },
+
+            x: {
+                ticks: {
+                    color: 'white'
+                },
+
+                grid: {
+                    color: '#374151'
+                }
+            }
+        }
+    }
+});
+
+
+
+</script>
+
+{% endblock %}
