@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import ParkingSlot, Vehicle, OccupancyPrediction, Alert, GateStatus, SensorHeartbeat
+from .models import ParkingSlot, Vehicle, OccupancyPrediction, Alert, GateStatus, SensorHeartbeat, ParkingFacility
 
 
 @admin.register(ParkingSlot)
@@ -7,7 +7,7 @@ class ParkingSlotAdmin(admin.ModelAdmin):
     list_display = ['slot_number', 'status']
     list_filter = ['status']
     search_fields = ['slot_number']
-
+    
 
 @admin.register(Vehicle)
 class VehicleAdmin(admin.ModelAdmin):
@@ -42,3 +42,9 @@ class SensorHeartbeatAdmin(admin.ModelAdmin):
     list_filter = ['status']
     search_fields = ['sensor_id']
     date_hierarchy = 'last_seen'
+
+@admin.register(ParkingFacility)
+class ParkingFacilityAdmin(admin.ModelAdmin):
+    list_display = ['name', 'owner_name', 'location', 'is_approved',]
+    list_filter = ['is_approved',]
+    search_fields = ['name', 'location',]

@@ -15,6 +15,7 @@
     </div>
     
     <div class="alert-list">
+
         {% for alert in alerts %}
         <div class="alert-item {{ alert.severity }}">
             <div class="alert-icon {{ alert.severity }}">
@@ -47,6 +48,143 @@
             No active alerts
         </p>
         {% endfor %}
+
+        {%for facility_alert in facility_alerts %}
+        <div class="alert-item facility-alert">
+            <div class="alert-icon warning">
+                <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        stroke-width="2"
+                        d="M9 1212 2 4-4m5 2a9 9 0 11-18 0 9 9 0 0118 0z">
+                    </path>
+                </svg>
+            </div>
+
+            <div class="alert-content">
+                <div class="alert-meta">
+                    <span class="severity-badge warning">
+                        PENDING
+                    </span>    
+
+                    <span class="alert-type">
+                        Facility Approval
+                    </span>
+                </div>  
+                <p class="alert-message">
+                    {{facility_alert.facility.name}}
+                    requires approval.
+                </p>
+                
+                <div class="alert-time">
+                    Submitted by
+                    {{facility_alert.facility.owner_name}}
+                </div>
+            </div> 
+            
+            <button
+                class="review-btn"
+                data-id="{{facility_alert.facility.id}}"
+                data-name="{{facility_alert.facility.name}}"
+                data-owner="{{facility_alert.facility.owner_name}}"
+                data-location="{{facility_alert.facility.location}}"
+                data-slots="{{facility_alert.facility.total_slots}}"
+            >
+                Review
+            </button>   
+        </div>
+        
+        {% endfor %}
+
     </div>
 </div>
+
+<div id="facilityModal" class="modal">
+
+    <div class="modal-content">
+
+        <h2>Facility Approval</h2>
+
+        <p id="facilityInfo"></p>
+
+        <div class="modal-actions">
+
+            <button id="approveBtn">
+                Approve
+            </button>
+
+            <button id="denyBtn">
+                Deny
+            </button>
+
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+
+let currentFacilityId = null;
+
+document.querySelectorAll('.review-btn').forEach(btn => {
+
+    btn.addEventListener('click', function(){
+
+        currentFacilityId = this.dataset.id;
+
+        document.getElementById('facilityInfo').innerHTML = `
+            <b>${this.dataset.name}</b><br><br>
+            Owner: ${this.dataset.owner}<br>
+            Location: ${this.dataset.location}<br>
+            Capacity: ${this.dataset.slots} slots
+        `;
+
+        document.getElementById('facilityModal').style.display = 'block';
+
+    });
+
+});
+
+function closeModal(){
+    document.getElementById('facilityModal').style.display='none';
+}
+
+document.getElementById('approveBtn')
+.addEventListener('click', function(){
+
+    fetch(`/approve-facility/${currentFacilityId}/`)
+    .then(response => response.json())
+    .then(data => {
+
+        if(data.success){
+
+            location.reload();
+
+        }
+
+    });
+
+});
+
+document.getElementById('denyBtn')
+.addEventListener('click', function(){
+
+    fetch(`/deny-facility/${currentFacilityId}/`)
+    .then(response => response.json())
+    .then(data => {
+
+        if(data.success){
+
+            location.reload();
+
+        }
+
+    });
+
+});
+
+</script>
+
 {% endblock %}

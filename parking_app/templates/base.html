@@ -36,10 +36,23 @@
                     <span>Predictions</span>
                 </a>
                 <a href="{% url 'parking_app:alerts' %}" class="nav-item {% if request.resolver_match.url_name == 'alerts' %}active{% endif %}">
-                    <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"></path>
-                    </svg>
+
+                    <div class="alert-icon-wrapper">
+
+                        <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9">
+                            </path>
+                        </svg>
+
+                        <span id="alertBadge" class="alert-badge">
+                            0
+                        </span>
+
+                    </div>
+
                     <span>Alerts</span>
+
                 </a>
                 <a href="{% url 'parking_app:smart_analytics' %}" 
                    class="nav-item {% if request.resolver_match.url_name == 'smart_analytics' %}active{% endif %}">
@@ -54,6 +67,18 @@
 
                     <span>Smart Analytics</span>
                 </a> 
+                <form action="{% url 'parking_app:logout' %}" method="POST" style="margin: 0;">
+                    {% csrf_token %}
+
+                    <button type="submit" class="nav-item" style="background: none; border: none; width: 100%; text-align: left; cursor: pointer;">
+                    
+                        <svg class="icon" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path>
+                        </svg>
+                        <span>Logout</span>
+
+                    </button>
+                </form>
             </nav>
         </div>
 
@@ -85,5 +110,25 @@
     </div>
 
     <script src="{% static 'js/script.js' %}"></script>
+
+    <script>
+
+    fetch('/api/unread-alert-count/')
+    .then(response => response.json())
+    .then(data => {
+
+        const badge =
+            document.getElementById('alertBadge');
+
+       if(data.unread_count > 0){
+
+           badge.textContent =  data.unread_count;
+
+      }else{
+          badge.style.display ='none';
+      }
+   });
+
+   </script>
 </body>
 </html>

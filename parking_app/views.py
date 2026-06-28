@@ -1,15 +1,23 @@
 import random
-
+from urllib import request
 from django.shortcuts import render
 from django.http import JsonResponse
-from .models import ParkingSlot, Vehicle, OccupancyPrediction, Alert, GateStatus, OccupancyHistory
+from .models import ParkingSlot, Vehicle, OccupancyPrediction, Alert, GateStatus, OccupancyHistory, SensorHeartbeat, ParkingFacility
 from django.utils import timezone
-import json
+import json, requests
 from django.views.decorators.csrf import csrf_exempt
 from .models import SensorHeartbeat
 from datetime import timedelta
 from django.db.models import Avg, Max, Count
-
+from django.contrib.auth import authenticate, login, logout
+from django.contrib.auth.decorators import login_required
+from django.contrib import messages
+from django.shortcuts import redirect
+from rest_framework.decorators import api_view
+from rest_framework.response import Response
+from .serializers import ParkingFacilitySerializer
+from django.contrib.auth.models import User
+from .models import Alert, FacilityApprovalAlert
 
 
 def record_occupancy_history():
@@ -33,6 +41,7 @@ def record_occupancy_history():
         hour=now.hour
     )
 
+@login_required(login_url='login')
 def home(request):
     """Home view with dashboard"""
 
@@ -106,7 +115,7 @@ def home(request):
 
     return render(request, 'home.html', context)
 
-
+@login_required(login_url='login')
 def logs(request):
     """Logs view with vehicle entry/exit records"""
     vehicles = Vehicle.objects.select_related('slot').all()
@@ -117,6 +126,7 @@ def logs(request):
     return render(request, 'logs.html', context)
 
 
+@login_required(login_url='login')
 def predictions(request):
     """Predictions view for occupancy forecasts"""
     prediction_filter = request.GET.get('filter', '12hours')
@@ -137,16 +147,56 @@ def predictions(request):
     return render(request, 'predictions.html', context)
 
 
+@login_required
 def alerts_view(request):
-    """Alerts view for system notifications"""
-    alerts = Alert.objects.filter(is_resolved=False)
-    critical_count = alerts.filter(severity='critical').count()
+    alerts = Alert.objects.filter(
+        is_resolved=False
+    )
+
+    sensor_alerts = Alert.objects.filter(
+        is_resolved=False
+    )
+
+    facility_alerts = FacilityApprovalAlert.objects.filter(
+        is_resolved=False
+    )
+
+    critical_count = sensor_alerts.filter(
+        severity='critical'
+    ).count()
+    
+    Alert.objects.filter(is_read=False).update(is_read=True)
 
     context = {
-        'alerts': alerts,
+        'alerts': sensor_alerts,
+        'facility_alerts': facility_alerts,
         'critical_count': critical_count,
     }
-    return render(request, 'alerts.html', context)
+
+    return render(
+        request,
+        'alerts.html',
+        context
+    )
+    
+@login_required
+def approve_facility(request, alert_id):
+
+    alert = FacilityApprovalAlert.objects.get(
+        id=alert_id
+    )
+
+    facility = alert.facility
+
+    facility.is_approved = True
+    facility.save()
+
+    alert.is_resolved = True
+    alert.save()
+
+    return JsonResponse({
+        'success': True
+    })    
 
 
 def toggle_gate(request):
@@ -281,7 +331,9 @@ def update_slot(request):
         'error': 'Invalid request method'
     }, status=400)
     
+ 
     
+@login_required(login_url='login')  
 def smart_analytics(request):
     """Smart analytics dashboard"""
 
@@ -592,3 +644,421 @@ def dashboard_data(request):
 
     return JsonResponse(data)    
 
+def login_view(request):
+
+    # IF USER ALREADY LOGGED IN
+    if request.user.is_authenticated:
+        return redirect('dashboard')
+
+    if request.method == 'POST':
+
+        username = request.POST.get('username')
+        password = request.POST.get('password')
+
+        # AUTHENTICATE USER
+        user = authenticate(
+            request,
+            username=username,
+            password=password
+        )
+
+        # SUCCESS
+        if user is not None:
+
+            login(request, user)
+
+            return redirect('dashboard')
+
+        # FAILED LOGIN
+        else:
+            messages.error(
+                request,
+                'Invalid username or password'
+            )
+
+    return render(
+        request,
+        'login.html'
+    )
+    
+def logout_view(request):
+    
+    logout(request)
+    messages.success(
+        request,
+        'Logged out successfully'
+    )
+    return redirect('login')
+
+
+@api_view(['GET'])
+def facilities_api(request):
+
+    facilities = ParkingFacility.objects.filter(
+        is_approved=True
+    )
+
+    search = request.GET.get('search')
+
+    if search:
+
+        facilities = facilities.filter(
+            location__icontains=search
+        ) | facilities.filter(
+            name__icontains=search
+        )
+
+    serializer = ParkingFacilitySerializer(
+        facilities,
+        many=True
+    )
+
+    return Response(
+        serializer.data
+    )
+    
+@api_view(['GET'])
+def facility_details_api(request, facility_id):
+
+    try:
+
+        facility = ParkingFacility.objects.get(
+            id=facility_id,
+            is_approved=True
+        )
+
+        total_slots = facility.total_slots
+
+        occupied_slots = ParkingSlot.objects.filter(
+            status='occupied'
+        ).count()
+
+        available_slots = total_slots - occupied_slots
+
+        selected_day = request.GET.get('day', 'Monday').capitalize()
+        print("DAY RECEIVED =", selected_day)
+
+        predictions = OccupancyPrediction.objects.filter(
+            day_of_week__iexact=selected_day,
+            time_slot__in=[
+                '06:00 AM',
+                '08:00 AM',
+                '10:00 AM',
+                '12:00 PM',
+                '02:00 PM',
+                '04:00 PM',
+                '06:00 PM',
+                '08:00 PM',
+                '10:00 PM',
+            ]
+        )
+        print("PREDICTION COUNT =", predictions.count())
+        
+        prediction_data = []
+
+        for prediction in predictions:
+
+            prediction_data.append({
+
+                'time': prediction.time_slot,
+
+                'occupied': prediction.percentage
+
+            })
+
+        return Response({
+
+            'id': facility.id,
+
+            'name': facility.name,
+
+            'location': facility.location,
+
+            'latitude': facility.latitude,
+
+            'longitude': facility.longitude,
+
+            'total_slots': total_slots,
+
+            'occupied_slots': occupied_slots,
+
+            'available_slots': available_slots,
+
+            'predictions': prediction_data
+
+        })
+
+    except ParkingFacility.DoesNotExist:
+
+        return Response({
+            'error': 'Facility not found'
+        }, status=404)    
+        
+@api_view(['POST'])
+def manager_login_api(request):
+
+    email = request.data.get('email')
+    password = request.data.get('password')
+
+    try:
+
+        user = User.objects.get(
+            email=email
+        )
+
+        authenticated_user = authenticate(
+            username=user.username,
+            password=password
+        )
+
+        if authenticated_user:
+
+            return Response({
+
+                'success': True,
+                'user_id': user.id,
+                'username': user.username,
+                'email': user.email
+
+            })
+
+        return Response({
+
+            'success': False,
+            'message': 'Invalid password'
+
+        }, status=401)
+
+    except User.DoesNotExist:
+
+        return Response({
+
+            'success': False,
+            'message': 'Email not found'
+
+        }, status=404)        
+        
+        
+@api_view(['POST'])
+def register_facility_api(request):
+
+    try:
+
+        manager_id = request.data.get('manager_id')
+
+        manager = User.objects.get(
+            id=manager_id
+        )
+
+        facility = ParkingFacility.objects.create(
+
+            manager=manager,
+
+            name=request.data.get('name'),
+
+            owner_name=request.data.get('owner_name'),
+
+            email=request.data.get('email'),
+
+            phone=request.data.get('phone'),
+
+            location=request.data.get('location'),
+            
+            latitude=request.data.get('latitude'),
+            
+            longitude=request.data.get('longitude'),
+
+            total_slots=request.data.get('total_slots'),
+
+            is_approved=False
+        )
+        
+        FacilityApprovalAlert.objects.create(
+            facility=facility
+        )
+        
+
+        return Response({
+
+            'success': True,
+            
+            'facility_id': facility.id,
+
+            'message': 'Facility submitted for approval'
+
+        })
+
+    except Exception as e:
+
+        return Response({
+
+            'success': False,
+
+            'error': str(e)
+
+        }, status=400)        
+        
+@api_view(['GET'])
+def manager_facilities_api(request, manager_id):
+
+    facilities = ParkingFacility.objects.filter(
+        manager_id=manager_id
+    )
+
+    data = []
+
+    for facility in facilities:
+
+        data.append({
+
+            'id': facility.id,
+
+            'name': facility.name,
+
+            'location': facility.location,
+
+            'total_slots': facility.total_slots,
+
+            'is_approved': facility.is_approved,
+            
+            'is_denied': facility.is_denied,
+
+        })
+
+    return Response(data)  
+      
+@api_view(['GET'])
+def pending_facilities_api(request):
+    facilities = ParkingFacility.objects.filter(
+        is_approved=False
+    )
+
+    data = []
+
+    for facility in facilities:
+        data.append({
+            'id': facility.id,
+            'name': facility.name,
+            'location': facility.location,
+            'owner_name': facility.owner_name,
+            'email': facility.email,
+            'phone': facility.phone,
+            'total_slots': facility.total_slots,
+        })
+
+    return JsonResponse(data, safe=False)
+
+@csrf_exempt
+def approve_facility_api(request, facility_id):
+    if request.method == 'POST':
+
+        try:
+            facility = ParkingFacility.objects.get(
+                id=facility_id
+            )
+
+            facility.is_approved = True
+            facility.save()
+
+            return JsonResponse({
+                'success': True,
+                'message': 'Facility approved'
+            })
+
+        except ParkingFacility.DoesNotExist:
+
+            return JsonResponse({
+                'success': False,
+                'message': 'Facility not found'
+            })
+
+    return JsonResponse({
+        'success': False
+    })
+    
+def reverse_geocode(request):
+
+    lat = request.GET.get('lat')
+    lng = request.GET.get('lng')
+
+    if not lat or not lng:
+        return JsonResponse({
+            'success': False,
+            'error': 'Latitude and Longitude required'
+        })
+
+    try:
+
+        url = (
+            f"https://nominatim.openstreetmap.org/reverse"
+            f"?format=json"
+            f"&lat={lat}"
+            f"&lon={lng}"
+        )
+
+        headers = {
+            "User-Agent": "IoTSmartParkingSystem"
+        }
+
+        response = requests.get(
+            url,
+            headers=headers
+        )
+
+        data = response.json()
+
+        address = data.get('address', {})
+
+        area = (
+            address.get('suburb')
+            or address.get('neighbourhood')
+            or address.get('village')
+            or address.get('town')
+            or address.get('city')
+            or "Unknown Area"
+        )
+
+        city = (
+            address.get('city')
+            or address.get('state')
+            or "Tanzania"
+        )
+        return JsonResponse({
+            'success': True,
+            'location': f"{area}, {city}"
+        })
+
+    except Exception as e:
+       
+        return JsonResponse({
+            'success': False,
+            'error': str(e)
+        })    
+        
+def unread_alert_count(request):
+
+    count = Alert.objects.filter(
+        is_read=False
+    ).count()
+
+    return JsonResponse({
+        'unread_count': count
+    })        
+    
+def deny_facility(request, facility_id):
+
+    facility = ParkingFacility.objects.get(
+        id=facility_id
+    )
+
+    facility.is_denied = True
+
+    facility.save()
+
+    FacilityApprovalAlert.objects.filter(
+        facility=facility
+    ).delete()
+
+    return JsonResponse({
+        'success': True
+    })    
