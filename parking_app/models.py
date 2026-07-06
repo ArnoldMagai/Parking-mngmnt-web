@@ -1,7 +1,7 @@
 from django.db import models
 from django.utils import timezone
 from django.contrib.auth.models import User
-
+import requests
 
 class ParkingSlot(models.Model):
     """Model for parking slots"""
@@ -174,6 +174,23 @@ class ParkingFacility(models.Model):
     created_at = models.DateTimeField(
         auto_now_add=True
     )
+    
+    def save(self, *args, **kwargs):
+        
+        if (self.latitude is None or self.longitude is None) and self.location:
+            try:
+                url = (f"https://nominatim.openstreetmap.org/search?q={self.location}&format=json" f"&limit=1")
+                headers = {
+                    "User-Agent": "SmartParkingSystem"
+                }
+                response = requests.get(url, headers=headers)
+                data = response.json()
+                if data:
+                    self.latitude = float(data[0]['lat'])
+                    self.longitude = float(data[0]['lon'])
+            except Exception:
+                pass
+        super().save(*args, **kwargs)            
 
     def __str__(self):
         return self.name    

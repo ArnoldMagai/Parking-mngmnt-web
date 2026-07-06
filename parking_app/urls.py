@@ -29,6 +29,7 @@ urlpatterns = [
     path('api/manager-facilities/<int:manager_id>/',views.manager_facilities_api,name='manager_facilities_api'),
     path('api/pending-facilities/',views.pending_facilities_api,name='pending_facilities_api'),
     path('api/approve-facility/<int:facility_id>/',views.approve_facility_api,name='approve_facility_api'),
+    path('api/approved-facilities/',views.approved_facilities_api,name='approved_facilities_api'),
     path('api/reverse-geocode/',views.reverse_geocode,name='reverse_geocode'),
     path('accounts/login/', auth_views.LoginView.as_view(template_name='registration/login.html'), name='login'),
     path('dashboard/', views.home, name='dashboard'),

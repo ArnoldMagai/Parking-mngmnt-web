@@ -18,6 +18,7 @@ from rest_framework.response import Response
 from .serializers import ParkingFacilitySerializer
 from django.contrib.auth.models import User
 from .models import Alert, FacilityApprovalAlert
+from datetime import datetime
 
 
 def record_occupancy_history():
@@ -754,6 +755,8 @@ def facility_details_api(request, facility_id):
         )
         print("PREDICTION COUNT =", predictions.count())
         
+        predictions = sorted(predictions, key=lambda p: datetime.strptime(p.time_slot, '%I:%M %p'))
+        
         prediction_data = []
 
         for prediction in predictions:
@@ -1062,3 +1065,27 @@ def deny_facility(request, facility_id):
     return JsonResponse({
         'success': True
     })    
+    
+@api_view(['GET'])
+def approved_facilities_api(request):
+
+    facilities = ParkingFacility.objects.filter(
+        is_approved=True
+    )
+
+    data = []
+
+    for facility in facilities:
+
+        data.append({
+
+            'id': facility.id,
+            'name': facility.name,
+            'location': facility.location,
+            'latitude': facility.latitude,
+            'longitude': facility.longitude,
+            'total_slots': facility.total_slots,
+
+        })
+
+    return Response(data)    
