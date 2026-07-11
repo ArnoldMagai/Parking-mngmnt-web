@@ -23,7 +23,7 @@ django.setup()
 from parking_app.models import OccupancyPrediction
 
 # LOAD MODEL
-model_path = os.path.join(CURRENT_DIR, 'parking_model.pkl')
+model_path = os.path.join(CURRENT_DIR, 'parking_model_v2.pkl')
 
 model = joblib.load(model_path)
 
@@ -76,16 +76,9 @@ for day_offset in range(7):
         })
 
         # MODEL PREDICTION
-        predicted_slots = model.predict(input_data)[0]
-
-        # ROUND VALUE
-        predicted_slots = round(predicted_slots)
-
-        # LIMIT RANGE
-        predicted_slots = max(0, min(predicted_slots, TOTAL_SLOTS))
-
-        # CONVERT TO PERCENTAGE
-        percentage = int((predicted_slots / TOTAL_SLOTS) * 100)
+        predicted_percentage = model.predict(input_data)[0]
+        predicted_percentage = max(0, min(predicted_percentage, 100))
+        percentage = int(round(predicted_percentage))
 
         # OCCUPANCY LEVEL
         if percentage >= 90:
