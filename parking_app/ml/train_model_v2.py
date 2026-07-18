@@ -4,7 +4,6 @@ import joblib
 
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import LabelEncoder
 from sklearn.metrics import mean_absolute_error
 from sklearn.metrics import mean_squared_error
 
@@ -37,31 +36,11 @@ df = pd.read_csv(DATA_PATH)
 print("Dataset Loaded.")
 
 # ---------------------------------------------------
-# ENCODE PARKING FACILITY
-# ---------------------------------------------------
-
-encoder = LabelEncoder()
-
-df["facility_id"] = encoder.fit_transform(
-    df["SystemCodeNumber"]
-)
-
-# Save encoder for later use
-ENCODER_PATH = os.path.join(
-    BASE_DIR,
-    "ml",
-    "facility_encoder.pkl"
-)
-
-joblib.dump(encoder, ENCODER_PATH)
-
-# ---------------------------------------------------
 # FEATURES
 # ---------------------------------------------------
 
 X = df[
     [
-        "facility_id",
         "day",
         "hour",
         "month",

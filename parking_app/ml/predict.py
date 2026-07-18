@@ -5,97 +5,91 @@ import joblib
 import pandas as pd
 from datetime import datetime, timedelta
 
-# GET CURRENT DIRECTORY
+# -----------------------------------
+# PROJECT PATH
+# -----------------------------------
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-
-# PROJECT ROOT
 PROJECT_ROOT = os.path.dirname(os.path.dirname(CURRENT_DIR))
 
-# ADD ROOT TO PATH
 sys.path.append(PROJECT_ROOT)
 
-# DJANGO SETTINGS
-os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'parking_system.settings')
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "parking_system.settings")
 
-# INITIALIZE DJANGO
 django.setup()
 
-from parking_app.models import OccupancyPrediction
+from parking_app.models import ParkingFacility, OccupancyPrediction
 
+# -----------------------------------
 # LOAD MODEL
-model_path = os.path.join(CURRENT_DIR, 'parking_model_v2.pkl')
+# -----------------------------------
+MODEL_PATH = os.path.join(CURRENT_DIR, "parking_model_v2.pkl")
 
-model = joblib.load(model_path)
+model = joblib.load(MODEL_PATH)
 
-# CLEAR OLD PREDICTIONS
+# -----------------------------------
+# DELETE OLD PREDICTIONS
+# -----------------------------------
 OccupancyPrediction.objects.all().delete()
 
-# TOTAL PARKING SLOTS
-TOTAL_SLOTS = 6
+print("Old predictions deleted.")
 
-# DAY NAMES
-days = [
-    'Monday',
-    'Tuesday',
-    'Wednesday',
-    'Thursday',
-    'Friday',
-    'Saturday',
-    'Sunday'
-]
-
-# CURRENT DATE/TIME
+# -----------------------------------
+# CURRENT DATE
+# -----------------------------------
 now = datetime.now()
 
-# GENERATE 7 DAYS OF PREDICTIONS
-for day_offset in range(7):
+# -----------------------------------
+# GET ALL FACILITIES
+# -----------------------------------
+facilities = ParkingFacility.objects.all()
 
-    current_day = now + timedelta(days=day_offset)
+print(f"Generating predictions for {facilities.count()} facilities...")
 
-    day_number = current_day.weekday()
+# -----------------------------------
+# GENERATE PREDICTIONS
+# -----------------------------------
+for facility in facilities:
 
-    # GENERATE HOURLY PREDICTIONS
-    for hour in range(24):
+    for day_offset in range(7):
 
-        # SKIP PAST HOURS FOR TODAY
-        if day_offset == 0 and hour < now.hour:
-            continue
+        future_day = now + timedelta(days=day_offset)
 
-        # CREATE FUTURE TIME
-        future_time = current_day.replace(
-            hour=hour,
-            minute=0,
-            second=0,
-            microsecond=0
-        )
+        day = future_day.weekday()
 
-        # INPUT DATA
-        input_data = pd.DataFrame({
-            'day': [day_number],
-            'hour': [hour]
-        })
+        for hour in range(24):
 
-        # MODEL PREDICTION
-        predicted_percentage = model.predict(input_data)[0]
-        predicted_percentage = max(0, min(predicted_percentage, 100))
-        percentage = int(round(predicted_percentage))
+            if day_offset == 0 and hour < now.hour:
+                continue
 
-        # OCCUPANCY LEVEL
-        if percentage >= 90:
-            level = 'Very High'
-        elif percentage >= 75:
-            level = 'High'
-        elif percentage >= 50:
-            level = 'Medium'
-        else:
-            level = 'Low'
+            input_data = pd.DataFrame({
+                "day": [day],
+                "hour": [hour],
+                "month": [future_day.month],
+                "weekend": [1 if day >= 5 else 0],
+                "Capacity": [facility.total_slots],
+            })
 
-        # SAVE TO DATABASE
-        OccupancyPrediction.objects.create(
-            day_of_week=days[day_number],
-            time_slot=future_time.strftime('%I:%M %p'),
-            occupancy_level=level,
-            percentage=percentage
-        )
+            predicted = model.predict(input_data)[0]
 
-print("Weekly predictions generated successfully.") 
+            predicted = max(0, min(predicted, 100))
+
+            percentage = int(round(predicted))
+
+            if percentage >= 90:
+                level = "Very High"
+            elif percentage >= 75:
+                level = "High"
+            elif percentage >= 50:
+                level = "Medium"
+            else:
+                level = "Low"
+
+            OccupancyPrediction.objects.create(
+                facility=facility,
+                day_of_week=future_day.strftime("%A"),
+                time_slot=f"{hour:02d}:00",
+                occupancy_level=level,
+                percentage=percentage,
+            )
+
+print("Predictions generated successfully.")

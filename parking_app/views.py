@@ -731,31 +731,25 @@ def facility_details_api(request, facility_id):
         total_slots = facility.total_slots
 
         occupied_slots = ParkingSlot.objects.filter(
+            parking_facility = facility,
             status='occupied'
         ).count()
 
         available_slots = total_slots - occupied_slots
+        
+        slots = ParkingSlot.objects.filter(parking_facility=facility).order_by("slot_number")
 
         selected_day = request.GET.get('day', 'Monday').capitalize()
         print("DAY RECEIVED =", selected_day)
 
         predictions = OccupancyPrediction.objects.filter(
+            facility = facility,
             day_of_week__iexact=selected_day,
-            time_slot__in=[
-                '06:00 AM',
-                '08:00 AM',
-                '10:00 AM',
-                '12:00 PM',
-                '02:00 PM',
-                '04:00 PM',
-                '06:00 PM',
-                '08:00 PM',
-                '10:00 PM',
-            ]
-        )
+        ).order_by('time_slot')
+        
         print("PREDICTION COUNT =", predictions.count())
         
-        predictions = sorted(predictions, key=lambda p: datetime.strptime(p.time_slot, '%I:%M %p'))
+        predictions = sorted(predictions, key=lambda p: datetime.strptime(p.time_slot, '%H:%M'))
         
         prediction_data = []
 
@@ -786,6 +780,8 @@ def facility_details_api(request, facility_id):
             'occupied_slots': occupied_slots,
 
             'available_slots': available_slots,
+            
+            'slots': [{'slot_number': slot.slot_number, 'status': slot.status, 'sensor_active': slot.sensor_active} for slot in slots],
 
             'predictions': prediction_data
 

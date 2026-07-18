@@ -5,7 +5,8 @@ import requests
 
 class ParkingSlot(models.Model):
     """Model for parking slots"""
-    slot_number = models.IntegerField(unique=True)
+    parking_facility = models.ForeignKey('ParkingFacility', on_delete=models.CASCADE, related_name='slots')
+    slot_number = models.CharField(max_length=10)
     status = models.CharField(max_length=20, choices=[
         ('available', 'Available'),
         ('occupied', 'Occupied'),
@@ -16,7 +17,7 @@ class ParkingSlot(models.Model):
     
 
     def __str__(self):
-        return f"Slot {self.slot_number} - {self.status}"
+        return f"Slot {self.parking_facility.name} - {self.slot_number}"
 
     class Meta:
         ordering = ['slot_number']
@@ -39,6 +40,7 @@ class Vehicle(models.Model):
 
 class OccupancyPrediction(models.Model):
     """Model for occupancy predictions"""
+    facility = models.ForeignKey('ParkingFacility', on_delete=models.CASCADE, related_name='predictions',null = True, blank = True)
     day_of_week = models.CharField(max_length=10, choices=[
         ('Monday', 'Monday'),
         ('Tuesday', 'Tuesday'),
@@ -53,10 +55,10 @@ class OccupancyPrediction(models.Model):
     percentage = models.IntegerField()
 
     def __str__(self):
-        return f"{self.day_of_week} {self.time_slot} - {self.occupancy_level}"
+        return f"{self.facility.name} - {self.day_of_week} - {self.time_slot}"
 
     class Meta:
-        ordering = ['day_of_week', 'time_slot']
+        ordering = ['facility','day_of_week', 'time_slot']
 
 
 class Alert(models.Model):
