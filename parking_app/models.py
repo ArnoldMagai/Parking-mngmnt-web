@@ -144,6 +144,13 @@ class ParkingFacility(models.Model):
         blank=True,
         related_name='facilities'
     ) 
+    
+    sensor_id = models.CharField(
+        max_length=50,
+        unique=True,
+        blank=True,
+        null=True
+    )
 
     name = models.CharField(max_length=100)
 

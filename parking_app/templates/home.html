@@ -15,7 +15,7 @@
     <!-- Gate Status -->
     <div class="stat-card">
         <h3>Gate Status</h3>
-        <div class="value {% if gate_status.status == 'open' %}green{% else %}red{% endif %}">
+        <div id="gate-status" class="value {% if gate_status.status == 'open' %}green{% else %}red{% endif %}">
             {{ gate_status.status|title }}
         </div>
         <p>{% if gate_status.status == 'open' %}Allowing entry/exit{% else %}Waiting for entry{% endif %}</p>

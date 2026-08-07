@@ -97,86 +97,91 @@ document.addEventListener('DOMContentLoaded', function() {
      }
 });
 
-// ================================
-// LIVE DASHBOARD AUTO REFRESH
-// ================================
+let previousData = "";
 
 function refreshDashboard() {
 
-    fetch('/api/dashboard-data/')
+    fetch("/api/dashboard-data/")
+        .then(response => response.json())
+        .then(data => {
 
-    .then(response => response.json())
+            const currentData = JSON.stringify(data);
 
-    .then(data => {
+            // Nothing changed -> do nothing
+            if (currentData === previousData) {
+                return;
+            }
 
-        // UPDATE COUNTS
-        const availableCount =
-            document.getElementById('available-count');
+            previousData = currentData;
 
-        const occupiedCount =
-            document.getElementById('occupied-count');
+            // ==========================
+            // COUNTERS
+            // ==========================
 
-        if (availableCount) {
-            availableCount.textContent =
+            document.getElementById("available-count").textContent =
                 data.available_count;
-        }
 
-        if (occupiedCount) {
-            occupiedCount.textContent =
+            document.getElementById("occupied-count").textContent =
                 data.occupied_count;
-        }
 
-        // UPDATE SLOT STATES
-        data.slots.forEach(slot => {
+            // ==========================
+            // GATE STATUS
+            // ==========================
 
-            const slotElement =
-                document.getElementById(
-                    `slot-${slot.slot_number}`
-                );
+            const gate =
+                document.getElementById("gate-status");
 
-            const slotStatus =
-                document.getElementById(
-                    `slot-status-${slot.slot_number}`
-                );
+            if (gate) {
+                gate.textContent = 
+                    data.gate_status.charAt(0).toUpperCase() +
+                    data.gate_status.slice(1);
+                gate.classList.remove("green", "red");
+                if (data.gate_status === "open") {
+                    gate.classList.add("green");
+                } else {
+                    gate.classList.add("red");
+                }    
+            }
 
-            if (slotElement && slotStatus) {
+            // ==========================
+            // SLOT GRID
+            // ==========================
 
-                // REMOVE OLD CLASSES
+            data.slots.forEach(slot => {
+
+                const slotElement =
+                    document.getElementById(`slot-${slot.slot_number}`);
+
+                const statusElement =
+                    document.getElementById(`slot-status-${slot.slot_number}`);
+
+                if (!slotElement || !statusElement)
+                    return;
+
                 slotElement.classList.remove(
-                    'available',
-                    'occupied'
+                    "available",
+                    "occupied"
                 );
 
-                slotStatus.classList.remove(
-                    'available',
-                    'occupied'
+                statusElement.classList.remove(
+                    "available",
+                    "occupied"
                 );
 
-                // ADD NEW CLASS
-                slotElement.classList.add(
-                    slot.status
-                );
+                slotElement.classList.add(slot.status);
+                statusElement.classList.add(slot.status);
 
-                slotStatus.classList.add(
-                    slot.status
-                );
-
-                // UPDATE TEXT
-                slotStatus.textContent =
+                statusElement.textContent =
                     slot.status.charAt(0).toUpperCase() +
                     slot.status.slice(1);
-            }
-        });
 
-    })
+            });
 
-    .catch(error => {
-        console.error(
-            'Dashboard refresh error:',
-            error
-        );
-    });
+        })
+
+        .catch(err => console.error(err));
+
 }
 
-// AUTO REFRESH EVERY 3 SECONDS
-setInterval(refreshDashboard, 3000);
+// Refresh twice per second
+setInterval(refreshDashboard, 10);

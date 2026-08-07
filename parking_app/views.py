@@ -19,6 +19,8 @@ from .serializers import ParkingFacilitySerializer
 from django.contrib.auth.models import User
 from .models import Alert, FacilityApprovalAlert
 from datetime import datetime
+from channels.layers import get_channel_layer
+from asgiref.sync import async_to_sync
 
 
 def record_occupancy_history():
@@ -200,6 +202,7 @@ def approve_facility(request, alert_id):
     })    
 
 
+@csrf_exempt
 def toggle_gate(request):
     """API endpoint to toggle gate status"""
     if request.method == 'POST':
@@ -232,11 +235,25 @@ def update_slot(request):
 
         try:
             data = json.loads(request.body)
-
-            slot_number = data.get('slot_number')
+            
+            print("\n========== ESP32 REQUEST ==========")
+            print(data)
+            print("sensor_id =", repr(data.get("sensor_id")))
+            print("slot_number =", repr(data.get("slot_number")))
+            print("status =", repr(data.get("status")))
+            print("==================================\n")
+            
+            sensor_id = data.get('sensor_id')
+            slot_number = str(data.get('slot_number'))
             status = data.get('status')
-
+            
+            facility = ParkingFacility.objects.get(
+                sensor_id=sensor_id
+            )    
+            
+           
             slot = ParkingSlot.objects.get(
+                parking_facility=facility,
                 slot_number=slot_number
             )
 
@@ -246,6 +263,28 @@ def update_slot(request):
             # UPDATE SLOT STATUS
             slot.status = status
             slot.save()
+            
+            parking_slots = ParkingSlot.objects.filter(parking_facility=facility)
+            available_count = parking_slots.filter(status='available').count()
+            occupied_count = parking_slots.filter(status='occupied').count()
+            
+            slots_data = []
+            
+            for s in parking_slots:
+                slots_data.append({
+                    'slot_number': s.slot_number,
+                    'status': s.status
+                })
+            gate = GateStatus.objects.first()
+            payload = {
+                'available_count': available_count,
+                'occupied_count': occupied_count,
+                'gate_status': gate.status if gate else 'closed',
+                'slots': slots_data
+            }    
+            
+            channel_layer = get_channel_layer()
+            async_to_sync(channel_layer.group_send)("dashboard", {"type": "dashboard_update", "data": payload})
 
             # =========================
             # VEHICLE ENTRY LOGIC
@@ -281,9 +320,10 @@ def update_slot(request):
             # OCCUPANCY ALERTS
             # =========================
 
-            total_slots = ParkingSlot.objects.count()
+            total_slots = ParkingSlot.objects.filter(parking_facility=facility).count()
 
             occupied_slots = ParkingSlot.objects.filter(
+                parking_facility=facility,
                 status='occupied'
             ).count()
 
@@ -324,6 +364,8 @@ def update_slot(request):
             }, status=404)
 
         except Exception as e:
+            import traceback
+            traceback.print_exc()
             return JsonResponse({
                 'error': str(e)
             }, status=500)
@@ -615,7 +657,7 @@ def check_offline_sensors():
 def dashboard_data(request):
     """Returns live dashboard data"""
 
-    parking_slots = ParkingSlot.objects.all()
+    parking_slots = ParkingSlot.objects.order_by('slot_number')
 
     gate_status = GateStatus.objects.first()
 
