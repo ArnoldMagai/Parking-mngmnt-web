@@ -23,6 +23,7 @@ from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
 
 
+
 def record_occupancy_history():
     """Automatically records occupancy statistics"""
 
@@ -523,10 +524,10 @@ def smart_analytics(request):
        usage = item['usage_count']
 
     # COLOR LEVELS
-       if usage >= 2000:
+       if usage >= 100:
          level = 'high'
 
-       elif usage >= 500:
+       elif usage >= 50:
          level = 'medium'
 
        else:
@@ -598,9 +599,10 @@ def sensor_heartbeat(request):
                 sensor_id=sensor_id
             )
 
-            sensor.status = 'online'
-            sensor.save()
-
+            if sensor.status != 'online':
+                sensor.status = 'online'
+                sensor.save()
+            
             # REMOVE OLD OFFLINE ALERTS
             Alert.objects.filter(
                 alert_type='sensor',
@@ -627,13 +629,13 @@ def sensor_heartbeat(request):
 def check_offline_sensors():
     """Detect offline sensors and generate alerts"""
 
-    timeout = timezone.now() - timedelta(minutes=1)
+    timeout = timezone.now() - timedelta(seconds=30)
 
     sensors = SensorHeartbeat.objects.all()
 
     for sensor in sensors:
 
-        if sensor.last_seen < timeout:
+        if sensor.last_seen < timeout and sensor.status != 'offline':
 
             sensor.status = 'offline'
             sensor.save()
@@ -656,6 +658,8 @@ def check_offline_sensors():
   
 def dashboard_data(request):
     """Returns live dashboard data"""
+
+    check_offline_sensors()
 
     parking_slots = ParkingSlot.objects.order_by('slot_number')
 
