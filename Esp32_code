@@ -1,0 +1,240 @@
+
+#include <WiFi.h>
+#include <HTTPClient.h>
+#include <ESP32Servo.h>
+
+// ================= WIFI / SERVER CONFIG =================
+const char* WIFI_SSID     = "Farrakhan";
+const char* WIFI_PASSWORD = "batmanwins";
+const char* SERVER        = "http://10.147.45.60:8000";   // your laptop's IP
+const char* SENSOR_ID     = "ESP32-MAIN";
+// ==========================================================
+
+// ---- Slot sensors (the 4 parking bays) ----
+const int SLOT_PINS[4]   = {34, 35, 32, 26};  // S1, S2, S3, S6
+const int SLOT_NUMBER[4] = {1, 2, 3, 4};      // matching Django slot_number
+
+// ---- Gate sensors ----
+const int ENTRY_PIN = 33;  // S4 - entry side
+const int EXIT_PIN  = 25;  // S5 - exit side
+
+const int SERVO_PIN = 27;
+
+const int GATE_CLOSED = 0;
+const int GATE_OPEN   = 90;
+
+const unsigned long GATE_HOLD_MS = 1500;  // how long gate stays open after car passes
+
+Servo gateServo;
+bool gateOpen = false;
+unsigned long gateOpenedAt = 0;
+
+// debounce state for slot sensors (so we only POST on real changes)
+bool lastOccupied[4] = {false, false, false, false};
+bool candidate[4]    = {false, false, false, false};
+int  stableCount[4]  = {0, 0, 0, 0};
+const int STABLE_READS = 3;
+
+String lastReportedGateStatus = "closed";
+unsigned long lastSensorRead = 0;
+unsigned long lastHeartbeat  = 0;
+unsigned long lastGateSync   = 0;
+
+// FC-51 IR: digitalRead LOW = object detected
+bool detected(int pin) {
+  return digitalRead(pin) == LOW;
+}
+
+int freeSlots() {
+  int count = 0;
+  for (int i = 0; i < 4; i++) {
+    if (!detected(SLOT_PINS[i])) count++;  // not detected = slot free
+  }
+  return count;
+}
+
+// ================= WIFI / HTTP HELPERS =================
+void connectWiFi() {
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  Serial.print("Connecting to WiFi");
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+  Serial.println();
+  Serial.print("Connected. IP: ");
+  Serial.println(WiFi.localIP());
+}
+
+int postJson(String path, String body) {
+  if (WiFi.status() != WL_CONNECTED) return -1;
+  HTTPClient http;
+  http.begin(SERVER + path);
+  http.addHeader("Content-Type", "application/json");
+  int code = http.POST(body);
+  http.end();
+  return code;
+}
+
+String getServerGateStatus() {
+  if (WiFi.status() != WL_CONNECTED) return "";
+  HTTPClient http;
+  http.begin(String(SERVER) + "/api/dashboard-data/");
+  int code = http.GET();
+  String result = "";
+  if (code == 200) {
+    String payload = http.getString();
+    if (payload.indexOf("\"gate_status\": \"open\"") >= 0 ||
+        payload.indexOf("\"gate_status\":\"open\"") >= 0) {
+      result = "open";
+    } else {
+      result = "closed";
+    }
+  }
+  http.end();
+  return result;
+}
+
+void toggleServerGate() {
+  postJson("/api/toggle-gate/", "{}");
+}
+
+void sendSlotUpdate(int slotNumber, bool occupied) {
+  String status = occupied ? "occupied" : "available";
+  String body = 
+  "{"
+  "\"sensor_id\":\"" + String(SENSOR_ID) + "\","
+  "\"slot_number\":" + String(slotNumber) + ","
+  "\"status\":\"" + status + "\""
+  "}";
+
+  int code = postJson("/api/update-slot/", body);
+  Serial.printf("Slot %d -> %s (HTTP %d)\n", slotNumber, status.c_str(), code);
+}
+
+void sendHeartbeat() {
+  String body = "{\"sensor_id\": \"" + String(SENSOR_ID) + "\"}";
+  int code = postJson("/api/sensor-heartbeat/", body);
+  Serial.printf("Heartbeat (HTTP %d)\n", code);
+}
+
+// Only tells the server to flip if our local state and its state disagree
+void syncGateToServer() {
+  String want = gateOpen ? "open" : "closed";
+  if (want != lastReportedGateStatus) {
+    String serverState = getServerGateStatus();
+    if (serverState != "" && serverState != want) {
+      toggleServerGate();
+    }
+    lastReportedGateStatus = want;
+  }
+}
+
+// ================= GATE CONTROL (unchanged logic) =================
+void openGate(const char* reason) {
+  if (!gateOpen) {
+    gateServo.write(GATE_OPEN);
+    gateOpen = true;
+    Serial.print(">> GATE OPEN (");
+    Serial.print(reason);
+    Serial.println(")");
+  }
+  gateOpenedAt = millis();  // refresh hold timer while car is still there
+}
+
+void closeGate() {
+  if (gateOpen) {
+    gateServo.write(GATE_CLOSED);
+    gateOpen = false;
+    Serial.println(">> GATE CLOSED");
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  for (int i = 0; i < 4; i++) pinMode(SLOT_PINS[i], INPUT);
+  pinMode(ENTRY_PIN, INPUT);
+  pinMode(EXIT_PIN, INPUT);
+
+  gateServo.setPeriodHertz(50);
+  gateServo.attach(SERVO_PIN, 500, 2400);
+  gateServo.write(GATE_CLOSED);
+
+  Serial.println();
+  Serial.println("=== Smart Parking Gate Automation ===");
+
+  connectWiFi();
+  sendHeartbeat();
+}
+
+void loop() {
+  if (WiFi.status() != WL_CONNECTED) connectWiFi();
+  unsigned long now = millis();
+
+  int freeCount = freeSlots();
+  bool carAtEntry = detected(ENTRY_PIN);
+  bool carAtExit  = detected(EXIT_PIN);
+
+  // ---- EXIT: a leaving car always gets out ----
+  if (carAtExit) {
+    openGate("exit");
+  }
+  // ---- ENTRY: only if a slot is free ----
+  else if (carAtEntry) {
+    if (freeCount > 0) {
+      openGate("entry - slot available");
+    } else {
+      Serial.println("!! Entry blocked - parking full");
+    }
+  }
+
+  // ---- auto-close after hold time once no car is present ----
+  if (gateOpen && !carAtEntry && !carAtExit) {
+    if (now - gateOpenedAt >= GATE_HOLD_MS) {
+      closeGate();
+    }
+  }
+
+  // ---- read slot sensors with debounce, POST only real changes ----
+  if (now - lastSensorRead >= 200) {
+    lastSensorRead = now;
+    for (int i = 0; i < 4; i++) {
+      bool occupiedNow = detected(SLOT_PINS[i]);
+      if (occupiedNow == candidate[i]) {
+        if (stableCount[i] < STABLE_READS) stableCount[i]++;
+      } else {
+        candidate[i] = occupiedNow;
+        stableCount[i] = 1;
+      }
+      if (stableCount[i] >= STABLE_READS && candidate[i] != lastOccupied[i]) {
+        lastOccupied[i] = candidate[i];
+        sendSlotUpdate(SLOT_NUMBER[i], candidate[i]);
+      }
+    }
+  }
+
+  // ---- heartbeat every 15 s ----
+  if (now - lastHeartbeat >= 15000) {
+    lastHeartbeat = now;
+    sendHeartbeat();
+  }
+
+  // ---- reflect local gate state on the dashboard every 2 s ----
+  if (now - lastGateSync >= 2000) {
+    lastGateSync = now;
+    syncGateToServer();
+  }
+
+  // ---- status line ----
+  String line = "Slots free: " + String(freeCount) + " [";
+  for (int i = 0; i < 4; i++) line += detected(SLOT_PINS[i]) ? "X" : "_";
+  line += "]  Entry:";
+  line += carAtEntry ? "CAR" : "-";
+  line += "  Exit:";
+  line += carAtExit ? "CAR" : "-";
+  line += gateOpen ? "  GATE:OPEN" : "  GATE:closed";
+  Serial.println(line);
+
+  delay(100);
+}
